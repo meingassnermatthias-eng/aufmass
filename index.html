@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Aufmaß</title>
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aufmaß">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#1d2a3a">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+    <button id="bProj" class="kopf"><span class="kl">Projekt</span><b id="projName">–</b></button>
+    <div id="ansichten"></div>
+    <button id="bSenden" class="haupt">Senden</button>
+</header>
+<main>
+    <section id="bild">
+        <svg id="svg"></svg>
+        <div id="leer"></div>
+        <div id="werkz">
+            <button id="bGanz" title="Ganze Ansicht zeigen">⤢ Ganz</button>
+        </div>
+        <div id="liste"></div>
+    </section>
+    <aside id="seite"></aside>
+</main>
+<div id="dlg" hidden></div>
+<div id="toast" hidden></div>
+<script src="js/app.js"></script>
+</body>
+</html>

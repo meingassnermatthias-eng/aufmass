@@ -1,0 +1,16 @@
+{
+  "name": "Aufmaß Fassade",
+  "short_name": "Aufmaß",
+  "description": "Baustellen-Aufmaß für den FassadenPlaner: UK-Reihen und Fenster messen, Fotos, Notizen",
+  "lang": "de",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1d2a3a",
+  "theme_color": "#1d2a3a",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
