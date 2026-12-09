@@ -608,6 +608,163 @@
       (z.fotos = z.fotos || []).push(id); sichern(); seite();
     } catch (e) { toast('Foto: ' + e.message); }
   }
+
+  // ------------------------------------------------------------------ Fotos beschriften (Stift / Finger)
+  // Antippen eines Fotos öffnet es groß zum Hineinschreiben. Hat das Gerät einen Stift (Apple Pencil, S Pen), schreibt nur
+  // der Stift und Finger schieben/zoomen – der Handballen malt dann nicht mit. Ohne Stift schreibt ein Finger, zwei Finger
+  // zoomen. Gespeichert werden Original + Striche (später weiter bearbeitbar) und das fertige Bild, das mit „Senden“ rausgeht.
+  const FARBEN = ['#e11d1d', '#f59e0b', '#111827', '#ffffff', '#2563eb'];
+  const BREITEN = [['d', 2.5], ['m', 5], ['k', 10]];   // Strichstärke in Pixel bei 1600 px Bildgröße
+  const bildLaden = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Bild nicht lesbar')); i.src = src; });
+  let malZu = null;   // offenes Beschriften-Fenster schließen (Zurück-Taste)
+  /** Strich s = {f Farbe, w Breite, pts [[x, y, Druck]]} ab Punkt von zeichnen; ende = letztes Stück bis zum Endpunkt. */
+  function strichZeichnen(ctx, s, von = 1, ende = true) {
+    const p = s.pts, n = p.length, bw = d => s.w * (0.35 + 1.3 * d), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ctx.strokeStyle = ctx.fillStyle = s.f; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (n === 1) { if (ende) { ctx.beginPath(); ctx.arc(p[0][0], p[0][1], bw(p[0][2]) / 2, 0, 7); ctx.fill(); } return; }
+    for (let i = Math.max(von, 1); i < n; i++) {
+      const a = i === 1 ? p[0] : mid(p[i - 2], p[i - 1]), e = mid(p[i - 1], p[i]);
+      ctx.lineWidth = bw((p[i - 1][2] + p[i][2]) / 2); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(p[i - 1][0], p[i - 1][1], e[0], e[1]); ctx.stroke();
+    }
+    if (ende) { const a = mid(p[n - 2], p[n - 1]); ctx.lineWidth = bw(p[n - 1][2]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(p[n - 1][0], p[n - 1][1]); ctx.stroke(); }
+  }
+  async function beschriften(id) {
+    if (malZu) return;
+    const f = await fotoDb.get(id).catch(() => null); if (!f) return toast('Foto nicht gefunden.');
+    let img; try { img = await bildLaden('data:image/jpeg;base64,' + (f.orig || f.b64)); } catch (e) { return toast(e.message); }
+    const W = img.naturalWidth, H = img.naturalHeight, kf = Math.max(W, H) / 1600;
+    let striche = (f.striche || []).map(s => ({ ...s, pts: s.pts.map(q => q.slice()) })), geaendert = false;
+    const el = document.createElement('div'); el.id = 'mal';
+    el.innerHTML = `<div class="leiste">
+        <button data-m="zu" title="Schließen">✕</button>
+        <span class="gr">${FARBEN.map(c => `<button class="fb" data-farbe="${c}" style="background:${c}" title="Farbe"></button>`).join('')}</span>
+        <span class="gr">${BREITEN.map(([n, w]) => `<button class="bw" data-breite="${n}" title="Strichstärke"><i style="width:${Math.round(3 + w * 1.5)}px;height:${Math.round(3 + w * 1.5)}px"></i></button>`).join('')}</span>
+        <span class="gr"><button data-m="rueck" title="Letzten Strich weg">↶</button><button data-m="leer">Alles weg</button><button data-m="ganz" title="Ganzes Foto zeigen">⤢</button></span>
+        <span class="luecke"></span>
+        <button class="rot" data-m="loeschen">Foto löschen</button><button class="haupt" data-m="fertig">✓ Fertig</button></div>
+      <div class="flaeche"><canvas></canvas><div class="tipp"></div></div>`;
+    document.body.appendChild(el);
+    const fl = el.querySelector('.flaeche'), cv = el.querySelector('canvas'), ctx = cv.getContext('2d'), tipp = el.querySelector('.tipp');
+    cv.width = W; cv.height = H;
+    const neuZeichnen = () => { ctx.drawImage(img, 0, 0); for (const s of striche) strichZeichnen(ctx, s); };
+    const leiste = () => {
+      el.querySelectorAll('[data-farbe]').forEach(b => b.classList.toggle('an', b.dataset.farbe === (D.std.malFarbe || FARBEN[0])));
+      el.querySelectorAll('[data-breite]').forEach(b => b.classList.toggle('an', b.dataset.breite === (D.std.malBreite || 'm')));
+      el.querySelector('[data-m="rueck"]').disabled = el.querySelector('[data-m="leer"]').disabled = !striche.length;
+      tipp.textContent = D.std.stift ? 'Mit dem Stift schreiben · Finger schieben, zwei Finger zoomen' : 'Mit Finger oder Stift schreiben · zwei Finger zoomen und schieben';
+    };
+    // Ansicht: einpassen, schieben, zoomen (Transform auf der Leinwand, Striche in Bildpixeln)
+    let T = null, s0 = 1;
+    const setzen = () => { cv.style.transform = `translate(${T.x}px,${T.y}px) scale(${T.s})`; };
+    const einpassen = () => { const r = fl.getBoundingClientRect(); s0 = Math.min(r.width / W, r.height / H) * 0.98; T = { s: s0, x: (r.width - W * s0) / 2, y: (r.height - H * s0) / 2 }; setzen(); };
+    const zoomUm = (mx, my, s) => { s = Math.min(Math.max(s, s0 * 0.5), s0 * 10); T.x = mx - (mx - T.x) * s / T.s; T.y = my - (my - T.y) * s / T.s; T.s = s; setzen(); };
+    const imBild = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
+    const druck = e => e.pointerType === 'pen' ? Math.min(1, Math.max(0.15, e.pressure || 0.5)) : 0.5;
+    const ptr = new Map(); let strich = null, gest = null, stiftZuletzt = -1e9;
+    const lokal = e => { const r = fl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const gestStart = () => { const nav = [...ptr.entries()].filter(([, q]) => q.rolle === 'nav'); gest = { T0: { ...T }, p0: new Map(nav.map(([i, q]) => [i, { x: q.x, y: q.y }])) }; };
+    const strichAbbrechen = () => { if (!strich) return; const p = ptr.get(strich.id); if (p) p.rolle = 'nav'; strich = null; neuZeichnen(); };
+    fl.addEventListener('touchstart', e => e.preventDefault(), { passive: false });   // iOS: keine Lupe/Seitenzoom
+    fl.addEventListener('pointerdown', e => {
+      e.preventDefault(); try { fl.setPointerCapture(e.pointerId); } catch { }
+      const pen = e.pointerType === 'pen', touch = e.pointerType === 'touch', pos = lokal(e);
+      if (pen && !D.std.stift) { D.std.stift = true; sichern(); leiste(); }
+      // Handballen: liegt die Hand schon auf, wenn der Stift kommt, zählt sie nicht mehr; Finger kurz nach dem Stift auch nicht
+      if (pen) {
+        if (strich && strich.touch) { const q = ptr.get(strich.id); if (q) q.rolle = 'aus'; strich = null; neuZeichnen(); }   // Handballen hatte schon zu malen begonnen
+        for (const q of ptr.values()) if (q.rolle === 'nav') q.rolle = 'aus';
+        gest = null;
+      }
+      let rolle = 'nav';
+      if (pen || (e.pointerType === 'mouse' && e.button === 0)) rolle = strich ? 'aus' : 'mal';
+      else if (touch && D.std.stift) { if (strich || performance.now() - stiftZuletzt < 900) rolle = 'aus'; }
+      else if (touch && !D.std.stift) {
+        const navDa = [...ptr.values()].some(q => q.rolle === 'nav');
+        if (!strich && !navDa) rolle = 'mal';
+        else if (strich && strich.touch && strich.s.pts.length < 12) strichAbbrechen();   // zweiter Finger kurz nach dem ersten = zoomen
+        else if (strich) rolle = 'aus';
+      }
+      ptr.set(e.pointerId, { ...pos, rolle });
+      if (rolle === 'mal') { const [x, y] = imBild(e); strich = { id: e.pointerId, touch, s: { f: D.std.malFarbe || FARBEN[0], w: (BREITEN.find(b => b[0] === (D.std.malBreite || 'm')) || BREITEN[1])[1] * kf, pts: [[x, y, druck(e)]] } }; }
+      if (rolle === 'nav') gestStart();
+    });
+    fl.addEventListener('pointermove', e => {
+      const q = ptr.get(e.pointerId); if (!q) return;
+      if (strich && strich.id === e.pointerId) {
+        const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e], p = strich.s.pts;
+        for (const ev of evs.length ? evs : [e]) {
+          const [x, y] = imBild(ev), l = p[p.length - 1];
+          if (Math.hypot(x - l[0], y - l[1]) < 0.8 * kf) continue;
+          p.push([x, y, druck(ev)]); strichZeichnen(ctx, strich.s, p.length - 1, false);
+        }
+        return;
+      }
+      Object.assign(q, lokal(e));
+      if (q.rolle !== 'nav' || !gest) return;
+      const ids = [...gest.p0.keys()].filter(i => ptr.has(i));
+      if (ids.length === 1) { const a0 = gest.p0.get(ids[0]), a = ptr.get(ids[0]); T.x = gest.T0.x + a.x - a0.x; T.y = gest.T0.y + a.y - a0.y; T.s = gest.T0.s; setzen(); }
+      else if (ids.length >= 2) {
+        const [i, j] = ids, a0 = gest.p0.get(i), b0 = gest.p0.get(j), a = ptr.get(i), b = ptr.get(j);
+        const d0 = Math.hypot(b0.x - a0.x, b0.y - a0.y) || 1, d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const m0 = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 }, m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const s = Math.min(Math.max(gest.T0.s * d / d0, s0 * 0.5), s0 * 10), wx = (m0.x - gest.T0.x) / gest.T0.s, wy = (m0.y - gest.T0.y) / gest.T0.s;
+        T = { s, x: m.x - wx * s, y: m.y - wy * s }; setzen();
+      }
+    });
+    const hoch = e => {
+      if (!ptr.has(e.pointerId)) return;
+      if (e.pointerType === 'pen') stiftZuletzt = performance.now();
+      if (strich && strich.id === e.pointerId) {
+        strichZeichnen(ctx, strich.s, strich.s.pts.length, true);
+        striche.push(strich.s); strich = null; geaendert = true; leiste();
+      }
+      const war = ptr.get(e.pointerId).rolle; ptr.delete(e.pointerId);
+      if (war === 'nav') gestStart();
+    };
+    fl.addEventListener('pointerup', hoch); fl.addEventListener('pointercancel', hoch);
+    fl.addEventListener('wheel', e => { e.preventDefault(); const p = lokal(e); zoomUm(p.x, p.y, T.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+    const beiGroesse = () => einpassen();
+    window.addEventListener('resize', beiGroesse);
+    const schliessen = () => { window.removeEventListener('resize', beiGroesse); document.removeEventListener('keydown', taste, true); el.remove(); malZu = null; seite(); };
+    const speichern = async () => {
+      const orig = f.orig || f.b64;
+      let rec;
+      if (striche.length) { neuZeichnen(); rec = { id, name: f.name, b64: cv.toDataURL('image/jpeg', 0.85).split(',')[1], orig, striche }; }
+      else rec = { id, name: f.name, b64: orig };
+      await fotoDb.put(rec); fotoUrl.set(id, 'data:image/jpeg;base64,' + rec.b64);
+    };
+    const rueck = () => { if (!striche.length) return; striche.pop(); geaendert = true; neuZeichnen(); leiste(); };
+    const zu = async () => {
+      if (geaendert && !await bestaetigen('Ohne Speichern schließen?', 'Was du hineingeschrieben hast, geht verloren.', 'Verwerfen')) return;
+      schliessen();
+    };
+    const taste = e => {
+      if (!$('#dlg').hidden) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); rueck(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); zu(); }
+      else e.stopPropagation();
+    };
+    document.addEventListener('keydown', taste, true);
+    malZu = zu;
+    el.querySelector('.leiste').addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.farbe) { D.std.malFarbe = b.dataset.farbe; sichern(); return leiste(); }
+      if (b.dataset.breite) { D.std.malBreite = b.dataset.breite; sichern(); return leiste(); }
+      const m = b.dataset.m;
+      if (m === 'rueck') return rueck();
+      if (m === 'ganz') return einpassen();
+      if (m === 'leer') { if (striche.length && await bestaetigen('Alles weg?', 'Das Foto bleibt, nur das Hineingeschriebene wird gelöscht.', 'Alles weg')) { striche = []; geaendert = true; neuZeichnen(); leiste(); } return; }
+      if (m === 'zu') return zu();
+      if (m === 'fertig') { if (geaendert) { try { await speichern(); } catch (er) { return toast('Speichern ging nicht: ' + er.message); } } return schliessen(); }
+      if (m === 'loeschen') {
+        if (!await bestaetigen('Foto löschen', 'Das Foto samt Beschriftung löschen?', 'Löschen')) return;
+        for (const A of D.ansichten) for (const o of [A, ...A.reihen, ...A.fenster]) if (o.fotos && o.fotos.includes(id)) o.fotos = o.fotos.filter(x => x !== id);
+        await fotoDb.del(id).catch(() => { }); fotoUrl.delete(id); sichern(); return schliessen();
+      }
+    });
+    neuZeichnen(); leiste(); einpassen();
+  }
+
   function b64utf8(s) { const u = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(bin); }
   async function senden() {
     feldUebernehmen();
@@ -669,7 +826,7 @@
 
   // ------------------------------------------------------------------ Bedienung
   document.addEventListener('click', async e => {
-    const b = e.target.closest('button,img'); if (!b || b.closest('#dlg')) return;
+    const b = e.target.closest('button,img'); if (!b || b.closest('#dlg') || b.closest('#mal')) return;
     const A = akt();
     if (b.dataset.k) return taste(b.dataset.k);
     if (b.dataset.ans != null) { feldUebernehmen(); D.aktiv = +b.dataset.ans; sel = null; sichern(); return alles(); }
@@ -712,12 +869,7 @@
     if (a === 'name') { const z = zielObjekt(); const n = await frage('Bezeichnung', z.name); if (n && n.trim()) { z.name = n.trim(); sichern(); } return alles(); }
     if (a === 'notiz') { const z = zielObjekt(); const n = await frage('Notiz', z.notiz || '', true); if (n != null) { z.notiz = n.trim(); sichern(); } return alles(); }
     if (a === 'foto' || a === 'bild') return fotoDazu(a === 'foto');
-    if (a === 'fotoZeigen') {
-      const id = b.dataset.id, el = dlg(`<img class="gross" src="${fotoUrl.get(id) || ''}"><div class="knoepfe"><button class="rot" data-d="weg">Foto löschen</button><button data-d="zu">Schließen</button></div>`);
-      el.querySelector('[data-d="zu"]').onclick = () => dlgSchliessen();
-      el.querySelector('[data-d="weg"]').onclick = async () => { const z = zielObjekt(false); if (z) z.fotos = (z.fotos || []).filter(x => x !== id); await fotoDb.del(id).catch(() => { }); fotoUrl.delete(id); sichern(); dlgSchliessen(); seite(); };
-      return;
-    }
+    if (a === 'fotoZeigen') return beschriften(b.dataset.id);
     if (a === 'weg') {
       const row = selRow(); if (!row || !row.m) return;
       const neu = !row.plan;
@@ -739,10 +891,11 @@
   });
   window.AufZurueck = () => {
     if (!$('#dlg').hidden) { dlgSchliessen(null); return true; }
+    if (malZu) { malZu(); return true; }
     if (sel) { waehlen(null); return true; }
     return false;
   };
-  window.AufTest = { D: () => D, taste, waehlen, senden, paketLaden };
+  window.AufTest = { D: () => D, taste, waehlen, senden, paketLaden, beschriften, fotoDb };
 
   // Web-App (iPad/Browser): Seite nicht mit zwei Fingern vergrößern (Safari), offline über den Service Worker
   document.addEventListener('gesturestart', e => e.preventDefault());

@@ -116,3 +116,21 @@ main { flex: 1; display: flex; min-height: 0; }
 #einst[open] summary::after { content: " ▴"; }
 #einst[open] { padding-bottom: 6px; }
 #einst .zeile { padding: 0 10px; }
+
+/* Foto beschriften (Stift / Finger) */
+#mal { position: fixed; inset: 0; z-index: 15; background: #0f141b; display: flex; flex-direction: column; }
+#mal .leiste { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #1d2a3a; padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); flex: none; }
+#mal .leiste button { background: #2b3b50; border-color: #3d5068; color: #fff; min-height: 42px; }
+#mal .leiste button:disabled { opacity: .4; }
+#mal .leiste button.haupt { background: #f08c1e; border-color: #f08c1e; }
+#mal .leiste button.rot { background: transparent; color: #fca5a5; border-color: #7f3b3b; }
+#mal .leiste .gr { display: flex; gap: 6px; align-items: center; }
+#mal .leiste .fb { width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid #3d5068; }
+#mal .leiste .fb.an { border-color: #fff; box-shadow: 0 0 0 3px #f08c1e; }
+#mal .leiste .bw { width: 44px; padding: 0; display: flex; align-items: center; justify-content: center; }
+#mal .leiste .bw i { display: block; border-radius: 50%; background: #fff; }
+#mal .leiste .bw.an { background: #f08c1e; border-color: #f08c1e; }
+#mal .leiste .luecke { flex: 1; }
+#mal .flaeche { flex: 1; position: relative; overflow: hidden; touch-action: none; min-height: 0; }
+#mal canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#mal .tipp { position: absolute; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); text-align: center; color: #cbd5e1; font-size: 13px; pointer-events: none; text-shadow: 0 1px 2px #000; }
