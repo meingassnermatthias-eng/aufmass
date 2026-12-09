@@ -132,5 +132,10 @@ main { flex: 1; display: flex; min-height: 0; }
 #mal .leiste .bw.an { background: #f08c1e; border-color: #f08c1e; }
 #mal .leiste .luecke { flex: 1; }
 #mal .flaeche { flex: 1; position: relative; overflow: hidden; touch-action: none; min-height: 0; }
-#mal canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#mal .blatt { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#mal .blatt canvas { position: absolute; left: 0; top: 0; }
+#mal .leiste .wz.an { background: #f08c1e; border-color: #f08c1e; }
+#mal .leiste .farben.aus { opacity: .35; }
+#mal .ring { position: absolute; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.6); pointer-events: none; }
+#mal .ring[hidden] { display: none; }
 #mal .tipp { position: absolute; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); text-align: center; color: #cbd5e1; font-size: 13px; pointer-events: none; text-shadow: 0 1px 2px #000; }
