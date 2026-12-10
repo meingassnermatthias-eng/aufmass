@@ -59,6 +59,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .werte .w.T { border-color: #15803d; } .werte .w.T b { color: #15803d; }
 .werte .w.L { border-color: #b91c1c; } .werte .w.L b { color: #b91c1c; }
 .werte .w.W { border-color: #1d4ed8; } .werte .w.W b { color: #1d4ed8; }
+.werte .w.H { border-color: #c2410c; } .werte .w.H b { color: #c2410c; }
 .werte .w.sel { background: #fff4e6; outline: 2px solid #f08c1e; }
 .werte .neu { min-width: 60px; min-height: 34px; border: 2px dashed #f08c1e; border-radius: 8px; padding: 4px 9px; color: #c2410c; font-size: 16px; }
 .werte .neu:empty::before { content: "…"; color: #c3cbd4; }
@@ -83,6 +84,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #tasten .T { color: #15803d; font-weight: 700; background: #ecfdf3; border-color: #86c79f; }
 #tasten .L { color: #b91c1c; font-weight: 700; background: #fef2f2; border-color: #e7a3a3; }
 #tasten .W { color: #1d4ed8; font-weight: 700; background: #eff4ff; border-color: #9db4ea; }
+#tasten .H { color: #c2410c; font-weight: 700; background: #fff7ed; border-color: #f0b48a; }
 #tasten .ok { background: #f08c1e; border-color: #f08c1e; color: #fff; font-size: 18px; font-weight: 600; }
 #tasten .k { font-size: 15px; }
 

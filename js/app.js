@@ -1,5 +1,5 @@
 // Aufmaß – Baustellen-App zum FassadenPlaner.
-// UK-Reihen (Profillagen wie „Maße vom Monteur“, T/L/W) und Fenster (Lage, Mauerlichte, Tiefe) messen, Fotos und Notizen dazu,
+// UK-Reihen (Profillagen wie „Maße vom Monteur“, T/L/W/H) und Fenster (Lage, Mauerlichte, Tiefe) messen, Fotos und Notizen dazu,
 // als Datei zurückschicken. Das Paket aus dem FassadenPlaner („Fürs Aufmaß mitnehmen“) liefert Ansichten, Reihen und Fenster als Skizze;
 // ohne Paket geht es auch (nur Namen und Maße). Format der Dateien: siehe FassadenPlaner js/baustelle.js.
 'use strict';
@@ -15,14 +15,14 @@
   const num = s => { if (s == null || s === '') return null; const v = parseFloat(String(s).replace(',', '.')); return isFinite(v) ? v : null; };
   const F_FELDER = ['x', 'y', 'b', 'h', 'tiefe'];
 
-  /** Wie im FassadenPlaner (core.aufmassEingabe): Zahlen, Dezimalkomma, „600*3“, Kennung T/L/W hinter der Zahl. */
+  /** Wie im FassadenPlaner (core.aufmassEingabe): Zahlen, Dezimalkomma, „600*3“, Kennung T/L/W hinter der Zahl, H = Hutprofil (U wird zu H). */
   function eingabe(text) {
     const werte = [], typen = [];
     for (const t of String(text || '').replace(/(\d),(\d)/g, '$1.$2').split(/[\s;\/|]+|,/)) {
       if (!t) continue;
-      if (/^[tlw]$/i.test(t)) { if (typen.length) typen[typen.length - 1] = t.toUpperCase(); continue; }
-      const m = t.match(/^(-?\d+(?:\.\d+)?)([tlw])?(?:[*x×](\d+))?([tlw])?$/i); if (!m) continue;
-      const ty = (m[2] || m[4] || '').toUpperCase();
+      if (/^[tlwhu]$/i.test(t)) { if (typen.length) typen[typen.length - 1] = t.toUpperCase().replace('U', 'H'); continue; }
+      const m = t.match(/^(-?\d+(?:\.\d+)?)([tlwhu])?(?:[*x×](\d+))?([tlwhu])?$/i); if (!m) continue;
+      const ty = (m[2] || m[4] || '').toUpperCase().replace('U', 'H');
       for (let k = 0; k < (m[3] ? Math.min(+m[3], 500) : 1); k++) { werte.push(+m[1]); typen.push(ty); }
     }
     return { werte, typen };
@@ -217,7 +217,7 @@
       else ed.buf += k;
       return seite();
     }
-    if (k === 'T' || k === 'L' || k === 'W') {
+    if (k === 'T' || k === 'L' || k === 'W' || k === 'H') {
       if (ed.buf) { if (!commit(k)) return; }
       else { const i = ed.idx != null ? ed.idx : r.werte.length - 1; if (i < 0) return; r.werte[i].t = r.werte[i].t === k ? '' : k; ed.idx = null; ed.ersetzen = false; }
       sichern(); return alles();
@@ -277,8 +277,8 @@
       const v = (row.m || row.plan).o !== 'h';
       // geplante Profile grau, gemessene farbig
       const zeigen = (L, plan) => L.filter(x => x.pos != null && !x.null0).map(x => {
-        const c = plan ? '#9aa5b1' : x.t === 'T' ? '#15803d' : x.t === 'L' ? '#b91c1c' : x.t === 'W' ? '#1d4ed8' : '#475569';
-        const sw = plan ? 1 : x.t === 'T' ? 3 : 1.8;
+        const c = plan ? '#9aa5b1' : x.t === 'T' ? '#15803d' : x.t === 'L' ? '#b91c1c' : x.t === 'W' ? '#1d4ed8' : x.t === 'H' ? '#c2410c' : '#475569';
+        const sw = plan ? 1 : x.t === 'T' || x.t === 'H' ? 3 : 1.8;
         return v ? `<line x1="${x.pos}" y1="${R.y0}" x2="${x.pos}" y2="${R.y1}" stroke="${c}" stroke-width="${sw}" vector-effect="non-scaling-stroke" pointer-events="none"/>`
           : `<line x1="${R.x0}" y1="${x.pos}" x2="${R.x1}" y2="${x.pos}" stroke="${c}" stroke-width="${sw}" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
       }).join('');
@@ -394,12 +394,12 @@
   function tastenHtml(art) {
     const t = (k, cls = '', lab = k) => `<button data-k="${k}" class="${cls}">${lab}</button>`;
     if (art === 'reihe' && ed.ziel === 'werte')
-      return `<div id="tasten">${t('7')}${t('8')}${t('9')}${t('T', 'T')}${t('⌫', 'k', '⌫')}${t('4')}${t('5')}${t('6')}${t('L', 'L')}${t('✕', 'k', ed.idx != null ? 'Wert weg' : 'leeren')}${t('1')}${t('2')}${t('3')}${t('W', 'W')}${t('×', 'k', '× mal')}${t(',')}${t('0')}${t('−', 'k', '±')}<button data-k="⏎" class="ok" style="grid-column:span 2">weiter ⏎</button></div>`;
+      return `<div id="tasten">${t('7')}${t('8')}${t('9')}${t('T', 'T')}${t('⌫', 'k', '⌫')}${t('4')}${t('5')}${t('6')}${t('L', 'L')}${t('✕', 'k', ed.idx != null ? 'Wert weg' : 'leeren')}${t('1')}${t('2')}${t('3')}${t('W', 'W')}${t('×', 'k', '× mal')}${t(',')}${t('0')}${t('−', 'k', '±')}${t('H', 'H')}<button data-k="⏎" class="ok" style="font-size:15px">weiter ⏎</button></div>`;
     return `<div id="tasten" style="grid-template-columns:repeat(4,1fr)">${t('7')}${t('8')}${t('9')}${t('⌫', 'k')}${t('4')}${t('5')}${t('6')}${t('✕', 'k', 'leeren')}${t('1')}${t('2')}${t('3')}${t('−', 'k', '±')}${t(',')}${t('0')}<button data-k="⏎" class="ok" style="grid-column:span 2">${FOLGE[ed.ziel] ? 'weiter ⏎' : 'fertig ⏎'}</button></div>`;
   }
   function start() {
     return `<h2>Aufmaß Fassade</h2>
-      <p class="info">Auf der Baustelle UK-Profile (T/L/W) und Fenster messen und als Datei an den FassadenPlaner schicken.</p>
+      <p class="info">Auf der Baustelle UK-Profile (T/L/W, H = Hutprofil) und Fenster messen und als Datei an den FassadenPlaner schicken.</p>
       <div class="knoepfe" style="flex-direction:column"><button class="haupt" data-a="paket">📂 Projekt laden (Paket aus dem FassadenPlaner)</button><button data-a="ohnePlan">✎ Ohne Plan anfangen</button></div>
       <p class="info">Das Paket erzeugt der FassadenPlaner im Schritt „Projekt“ mit „Fürs Aufmaß mitnehmen“ – per OneDrive oder Mail aufs Tablet holen.</p>`;
   }
@@ -437,17 +437,17 @@
     let u0 = Math.min(...us0), u1 = Math.max(...us0); if (gm.length >= 2) u1 += (u1 - u0) * 0.08;
     plan = plan.filter(x => x.u >= u0 - 1e-6 && x.u <= u1 + 1e-6);
     const sp = u1 - u0 || 1;
-    const X = u => 12 + (u - u0) / sp * 336, c = t => t === 'T' ? '#15803d' : t === 'L' ? '#b91c1c' : t === 'W' ? '#1d4ed8' : '#475569';
+    const X = u => 12 + (u - u0) / sp * 336, c = t => t === 'T' ? '#15803d' : t === 'L' ? '#b91c1c' : t === 'W' ? '#1d4ed8' : t === 'H' ? '#c2410c' : '#475569';
     return `<svg class="band" viewBox="0 0 360 54" width="100%" height="54">
       <line x1="8" y1="27" x2="352" y2="27" stroke="#c3cbd4"/>
       <path d="M${X(0)} 20 L${X(0) - 5} 12 L${X(0) + 5} 12Z" fill="#f08c1e"/><text x="${X(0)}" y="9" font-size="9" text-anchor="middle" fill="#c2410c">0</text>
       ${plan.map(x => `<line x1="${X(x.u)}" y1="16" x2="${X(x.u)}" y2="27" stroke="#9aa5b1" stroke-width="1"/>`).join('')}
-      ${L.map(x => `<line x1="${X(x.u)}" y1="27" x2="${X(x.u)}" y2="${x.t === 'T' ? 50 : 42}" stroke="${c(x.t)}" stroke-width="${x.t === 'T' ? 3 : 1.8}"/>`).join('')}
+      ${L.map(x => `<line x1="${X(x.u)}" y1="27" x2="${X(x.u)}" y2="${x.t === 'T' || x.t === 'H' ? 50 : 42}" stroke="${c(x.t)}" stroke-width="${x.t === 'T' || x.t === 'H' ? 3 : 1.8}"/>`).join('')}
       <text x="352" y="50" font-size="9" text-anchor="end" fill="#7b8794">${plan.length ? 'oben grau = Plan' : ''}</text></svg>`;
   }
   function reiheSeite(A, row) {
     const s = reiheEinst(row), m = row.m, p = row.plan, v = s.o !== 'h', W = m ? m.werte : [];
-    const e = eingabe(textVon(m || { werte: [] })), nT = e.typen.filter(t => t === 'T').length, nL = e.typen.filter(t => t === 'L').length, nW = e.typen.filter(t => t === 'W').length;
+    const e = eingabe(textVon(m || { werte: [] })), nT = e.typen.filter(t => t === 'T').length, nL = e.typen.filter(t => t === 'L').length, nW = e.typen.filter(t => t === 'W').length, nH = e.typen.filter(t => t === 'H').length;
     let hinweis = '';
     if (s.art === 'bezug' && e.werte.length > 2) {
       const w = e.werte.filter(x => Math.abs(x) > 1e-9), steigt = w.every((x, i) => !i || x > w[i - 1]), faellt = w.every((x, i) => !i || x < w[i - 1]);
@@ -475,7 +475,7 @@
         + zeile('Nullpunkt', chips('bezug', Object.entries(BEZUG), s.bezug) + ' ' + feld('versatz', 'versetzt mm', s.versatz || 0)))}
       ${band(A, row, s)}
       <div class="werte">${werte}${ed.ziel === 'werte' && ed.idx == null ? `<span class="neu">${esc(ed.buf.replace('*', ' ×'))}</span>` : ''}${!W.length && !ed.buf ? '<span class="leer">Maße eintippen, nach jeder Zahl T / L / W oder „weiter“</span>' : ''}</div>
-      <div class="info">${e.werte.length} Maß${e.werte.length === 1 ? '' : 'e'}${nT ? ` · ${nT} T` : ''}${nL ? ` · ${nL} L` : ''}${nW ? ` · ${nW} W` : ''}${ab.length ? ` · Abstände ${fz(Math.min(...ab), DEZ[s.einheit])}–${fz(Math.max(...ab), DEZ[s.einheit])} ${s.einheit}` : ''}</div>${hinweis}
+      <div class="info">${e.werte.length} Maß${e.werte.length === 1 ? '' : 'e'}${nT ? ` · ${nT} T` : ''}${nL ? ` · ${nL} L` : ''}${nW ? ` · ${nW} W` : ''}${nH ? ` · ${nH} Hut` : ''}${ab.length ? ` · Abstände ${fz(Math.min(...ab), DEZ[s.einheit])}–${fz(Math.max(...ab), DEZ[s.einheit])} ${s.einheit}` : ''}</div>${hinweis}
       ${m && m.notiz ? `<div class="notiz">${esc(m.notiz)}</div>` : ''}${fotoLeiste(m && m.fotos)}
       ${knoepfe(m ? `<button class="rot" data-a="weg">${row.plan ? 'Messung verwerfen' : 'Reihe löschen'}</button>` : '')}`;
   }
@@ -927,7 +927,7 @@
   // Tastatur am PC/Tablet mit Tastatur
   document.addEventListener('keydown', e => {
     if (!$('#dlg').hidden || /INPUT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) return;
-    const k = e.key, map = { Enter: '⏎', Backspace: '⌫', Delete: '✕', '.': ',', '*': '×', '-': '−', t: 'T', l: 'L', w: 'W', T: 'T', L: 'L', W: 'W' };
+    const k = e.key, map = { Enter: '⏎', Backspace: '⌫', Delete: '✕', '.': ',', '*': '×', '-': '−', t: 'T', l: 'L', w: 'W', h: 'H', T: 'T', L: 'L', W: 'W', H: 'H' };
     const t = /^[0-9,]$/.test(k) ? k : map[k]; if (!t || !sel) return;
     e.preventDefault(); taste(t);
   });
